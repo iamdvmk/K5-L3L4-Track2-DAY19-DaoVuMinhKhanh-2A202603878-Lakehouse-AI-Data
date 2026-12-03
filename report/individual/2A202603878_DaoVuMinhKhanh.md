@@ -9,7 +9,7 @@
 - Lớp: L3B
 - Repo bài nộp: https://github.com/iamdvmk/K5-L3L4-Track2-DAY19-DaoVuMinhKhanh-2A202603878-Lakehouse-AI-Data
 - Commit được nộp: 5bbdb76
-- Python, hệ điều hành và phiên bản dependency thực tế: python 3.13.17, hệ điều hành window, pytest 8.4.2
+- Python, hệ điều hành và phiên bản dependency thực tế: python 3.13, hệ điều hành window, pytest 8.4.2
 
 ## 2. Tóm tắt cách làm
 
