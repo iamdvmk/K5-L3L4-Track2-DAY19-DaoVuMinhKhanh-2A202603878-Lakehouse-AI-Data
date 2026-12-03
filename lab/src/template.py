@@ -44,8 +44,15 @@ def build_run_manifest(
     """TODO 1: Construct the reproducibility contract JSON object pinning
     snapshot_id alongside model_id, dimension, prompt_version, and index_version.
     """
-    _ = (run_id, table_name, snapshot_id, model_id, dimension, prompt_version, index_version)
-    return {}
+    return {
+        "run_id": run_id,
+        "table_name": table_name,
+        "snapshot_id": int(snapshot_id),
+        "model_id": model_id,
+        "dimension": int(dimension),
+        "prompt_version": prompt_version,
+        "index_version": index_version,
+    }
 
 
 def run_time_travel_proof(warehouse_dir: Optional[Path] = None) -> Dict[str, Any]:
@@ -72,18 +79,48 @@ def run_time_travel_proof(warehouse_dir: Optional[Path] = None) -> Dict[str, Any
         - historical_chunk_hashes: List[str]
         - read_did_not_rollback: bool
     """
-    _ = warehouse_dir
-    return {
-        "manifest_path": "",
-        "snap_v1": 0,
-        "snap_v2": 0,
-        "current_snapshot_after_time_travel": -1,
-        "historical_cod_text": "",
-        "latest_cod_text": "",
-        "historical_chunk_hashes": [],
-        "read_did_not_rollback": False,
-    }
+    base = Path(warehouse_dir) if warehouse_dir else Path(tempfile.mkdtemp())
+    catalog = LocalIcebergCatalog(base)
+    table = catalog.create_table("logix.policy_chunks")
 
+    # B2: nạp corpus v1, gắn chunk_hash, append -> snap_v1
+    v1 = json.loads((RAW_DATA_DIR / "logix_corpus_v1.json").read_text(encoding="utf-8"))
+    for c in v1:
+        c["chunk_hash"] = compute_chunk_hash(c["text"])
+    snap_v1, _ = table.append_rows(v1)          # append_rows trả về (snapshot_id, data_path)
+
+    # B3: ghi manifest ghim snap_v1 ra đĩa
+    manifest = build_run_manifest("run-001", "logix.policy_chunks", snap_v1)
+    manifest_path = base / "run_manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    # B4: cập nhật v2 (COD 1.5% -> 2.0%) -> snap_v2
+    v2 = json.loads((RAW_DATA_DIR / "logix_corpus_v2_update.json").read_text(encoding="utf-8"))
+    for c in v2:
+        c["chunk_hash"] = compute_chunk_hash(c["text"])
+    snap_v2 = table.replace_rows_by_key(v2)
+
+    # B5: đọc lại manifest TỪ ĐĨA rồi time travel
+    loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
+    historical_rows = table.read_rows(snapshot_id=loaded["snapshot_id"])
+
+    # B6: đọc latest, kiểm current snapshot không bị rollback
+    latest_rows = table.read_rows()
+    current = table.current_snapshot_id
+
+    def cod_text(rows):
+        return next(r["text"] for r in rows if r["chunk_id"] == "CHUNK-COD-01A")
+
+    return {
+        "manifest_path": str(manifest_path),
+        "snap_v1": snap_v1,
+        "snap_v2": snap_v2,
+        "current_snapshot_after_time_travel": current,
+        "historical_cod_text": cod_text(historical_rows),
+        "latest_cod_text": cod_text(latest_rows),
+        "historical_chunk_hashes": [r["chunk_hash"] for r in historical_rows],
+        "read_did_not_rollback": current == snap_v2,
+    }
 
 # =============================================================================
 # MILESTONE 2 (Core · 15m): Direct Path (Read-Only) vs. Catalog Read/Write
