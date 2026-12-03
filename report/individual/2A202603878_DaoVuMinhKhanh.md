@@ -4,12 +4,12 @@
 
 ## 1. Thông tin
 
-- Họ và tên:
-- MSSV:
-- Lớp:
-- Repo bài nộp:
+- Họ và tên: Đào Vũ Minh Khánh
+- MSSV: 2A202603878
+- Lớp: L3B
+- Repo bài nộp: https://github.com/iamdvmk/K5-L3L4-Track2-DAY19-DaoVuMinhKhanh-2A202603878-Lakehouse-AI-Data/blob/main/docs/SUBMISSION.md
 - Commit được nộp:
-- Python, hệ điều hành và phiên bản dependency thực tế:
+- Python, hệ điều hành và phiên bản dependency thực tế: python 3.13.17, hệ điều hành window, pytest 8.4.2
 
 ## 2. Tóm tắt cách làm
 

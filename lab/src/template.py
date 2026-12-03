@@ -135,12 +135,39 @@ def run_direct_vs_catalog_drill(warehouse_dir: Optional[Path] = None) -> Dict[st
         - catalog_count_after_write: int
         - catalog_snapshot_advanced: bool
     """
-    _ = warehouse_dir
+    base = Path(warehouse_dir) if warehouse_dir else Path(tempfile.mkdtemp())
+    catalog = LocalIcebergCatalog(base)
+    table = catalog.create_table("logix.policy_chunks")
+
+    # Nạp 8 chunk v1 qua catalog -> snap_before
+    v1 = json.loads((RAW_DATA_DIR / "logix_corpus_v1.json").read_text(encoding="utf-8"))
+    snap_before, _ = table.append_rows(v1)
+
+    # 1) Direct path: trỏ thẳng vào file metadata hiện tại, chỉ đọc được
+    reader = DirectPathTableReader(table.metadata_path)
+    direct_read_count = len(reader.read_rows())
+
+    # 2) Thử ghi trực tiếp -> engine phải từ chối
+    try:
+        reader.write_rows([{"chunk_id": "CHUNK-DIRECT-XX", "text": "ghi trai phep"}])
+        direct_write_blocked = False
+    except PermissionError:
+        direct_write_blocked = True
+
+    # 3) Ghi qua catalog: thêm 1 chunk -> snapshot mới
+    snap_after, _ = table.append_rows([{
+        "doc_id": "POL-NEW-09",
+        "chunk_id": "CHUNK-NEW-09",
+        "depot_id": "HN-CG",
+        "region": "HN-NORTH",
+        "text": "Chunk bo sung ghi qua catalog.",
+    }])
+
     return {
-        "direct_read_count": 0,
-        "direct_write_blocked": False,
-        "catalog_count_after_write": 0,
-        "catalog_snapshot_advanced": False,
+        "direct_read_count": direct_read_count,
+        "direct_write_blocked": direct_write_blocked,
+        "catalog_count_after_write": len(table.read_rows()),
+        "catalog_snapshot_advanced": snap_after > snap_before,
     }
 
 
